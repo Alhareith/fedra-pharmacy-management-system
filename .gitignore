@@ -1,0 +1,40 @@
+# Visual Studio / .NET
+.vs/
+**/bin/
+**/obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Build and publish outputs
+artifacts/
+publish/
+
+# Local configuration and secrets
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+appsettings.*.Local.json
+*.pfx
+*.snk
+
+# Database backups and local data
+*.bak
+*.mdf
+*.ndf
+*.ldf
+*.sqlite
+*.db
+
+# Operating system / editors
+.DS_Store
+Thumbs.db
+*.swp
+*.tmp
+~$*
+
+# Test and coverage outputs
+TestResults/
+coverage/

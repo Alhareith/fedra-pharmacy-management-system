@@ -1,0 +1,116 @@
+أولاً: خوارزمية محرك التنبيهات الذكي (Last Chance Alert Algorithm)
+الهدف: تقليل الخسائر الناتجة عن انتهاء صلاحية الأدوية من خلال استغلال سياسات الإرجاع لدى الموردين قبل فوات الأوان.
+منطق الخوارزمية:
+يقوم النظام يومياً بمسح المخزون وحساب "الموعد النهائي للإرجاع" لكل صنف بناءً على سياسة المورد (مثلاً: الإرجاع مسموح قبل انتهاء الصلاحية بـ 3 أشهر). إذا اقترب هذا الموعد وبقي 10 أيام فقط، يقوم النظام بتنبيه المدير وإدراج الصنف تلقائياً في مسودة المرتجعات.
+الكود الوصفي (Pseudocode):
+Algorithm: Dynamic_Supplier_Alert_Strict
+Input: Current_Date, Stock_Data
+Output: Alerts, Draft_Returns
+
+START LOOP (لكل صنف في المخزون له تاريخ انتهاء EXP):
+    1. GET سياسة_المورد (Policy_M) للصنف الحالي.
+    2. IF (Policy_M) غير موجودة:
+          تسجيل خطأ -> "تجاوز الصنف: المورد بلا سياسة إرجاع".
+          CONTINUE Next Item.
+    
+    3. CALCULATE الموعد_النهائي (Deadline) = EXP - (Policy_M * 30 Days).
+    4. CALCULATE الأيام_المتبقية (Remaining) = Deadline - Current_Date.
+
+    5. IF (Remaining <= 10 أيام) AND (الكمية_بالمخزون > 0):
+          IF (لم يتم إصدار تنبيه سابق لهذا الصنف):
+               - إنشاء تنبيه: "تحذير: الصنف [X] قارب على انتهاء مهلة الإرجاع".
+               - إضافة الصنف إلى [مسودة_فاتورة_المرتجع].
+               - تغيير لون الصنف في لوحة المدير إلى [أحمر].
+          END IF
+    END IF
+END LOOP
+________________________________________
+ثانياً: خوارزمية التكلفة المتوسطة المرجحة (Weighted Average Cost)
+الهدف: حساب تكلفة المخزون بدقة متناهية عند تذبذب أسعار الشراء أو الحصول على كميات مجانية (بونص)، مما يضمن هوامش ربح حقيقية.
+منطق الخوارزمية:
+عند كل عملية شراء جديدة، يتم إعادة حساب تكلفة الوحدة بقسمة (إجمالي قيمة المخزون الحالي + قيمة الشراء الجديد) على (إجمالي الكمية الحالية + الكمية الجديدة). عند البيع، يتم خصم التكلفة بناءً على هذا المتوسط.
+الكود الوصفي (Pseudocode):
+FUNCTION تحديث_المتوسط_عند_الشراء (Item_ID, Qty_New, Price_New, Bonus_Qty):
+    
+    // 1. حساب القيم الحالية
+    Total_Old_Value = (المخزون_الحالي * التكلفة_المتوسطة_الحالية)
+    Total_New_Cost  = (Qty_New * Price_New)
+    
+    Total_Qty_Final   = المخزون_الحالي + Qty_New + Bonus_Qty
+    Total_Value_Final = Total_Old_Value + Total_New_Cost
+
+    // 3. تحديث متوسط التكلفة
+    IF Total_Qty_Final > 0:
+        New_Avg_Cost = Total_Value_Final / Total_Qty_Final
+    ELSE:
+        New_Avg_Cost = 0
+    
+    // 4. حفظ البيانات
+    UPDATE Item_Record SET:
+        Cost = New_Avg_Cost
+        Stock = Total_Qty_Final
+
+END FUNCTION
+
+FUNCTION حساب_التكلفة_عند_البيع (Item_ID, Qty_Sold):
+    
+    GET Item_Data From Database
+    IF Qty_Sold > Item_Data.Stock:
+        RETURN Error "الرصيد لا يسمح"
+
+    // حساب تكلفة البضاعة المباعة (COGS)
+    COGS = Qty_Sold * Item_Data.Current_Avg_Cost
+    
+    // إنقاص المخزون
+    New_Stock = Item_Data.Stock - Qty_Sold
+    
+    UPDATE Item_Record SET Stock = New_Stock
+    LOG Transaction ("بيع", COGS)
+    
+    RETURN COGS
+
+END FUNCTION
+________________________________________
+ثالثاً: خوارزمية الصرف حسب تاريخ الانتهاء (FEFO - First Expired, First Out)
+الهدف: ضمان سلامة المرضى وتقليل الهدر بصرف العبوات التي تنتهي صلاحيتها أولاً، بغض النظر عن تاريخ دخولها للمخزن.
+منطق الخوارزمية:
+يتم تخزين الكميات في "تشغيلات" (Batches). عند طلب صرف دواء، يقوم النظام بترتيب التشغيلات تصاعدياً حسب تاريخ الانتهاء، ويخصم الكمية المطلوبة من التشغيلة الأقرب للانتهاء، ثم التي تليها، حتى تكتمل الكمية المطلوبة.
+الكود الوصفي (Pseudocode):
+FUNCTION صرف_دواء_FEFO (Item_ID, Required_Qty):
+
+    // 1. جلب التشغيلات وترتيبها
+    Batches_List = GET تشغيلات للصنف (Item_ID)
+    SORT Batches_List BY Expiry_Date ASC (الأقرب فالأبعد)
+
+    // 2. التحقق من توفر الكمية الإجمالية
+    Total_Available = SUM(Batches_List.Qty)
+    IF Total_Available < Required_Qty:
+        RETURN Error "الكمية المطلوبة غير متوفرة"
+
+    Remaining_Need = Required_Qty
+    Dispensed_Log = [] // قائمة لتتبع ما تم صرفه
+
+    // 3. حلقة الصرف من التشغيلات
+    FOR EACH Batch IN Batches_List:
+        IF Remaining_Need == 0: BREAK
+
+        // تحديد الكمية التي ستؤخذ من هذه التشغيلة
+        Take_Amount = MIN(Remaining_Need, Batch.Available_Qty)
+
+        // تحديث التشغيلة
+        Batch.Available_Qty = Batch.Available_Qty - Take_Amount
+        Remaining_Need = Remaining_Need - Take_Amount
+
+        ADD {Batch_ID, Take_Amount} TO Dispensed_Log
+
+        // حذف التشغيلة إذا فرغت
+        IF Batch.Available_Qty == 0: DELETE Batch
+    
+    END FOR
+
+    SAVE Changes TO Database
+    RETURN Dispensed_Log (تفاصيل ما تم صرفه)
+
+END FUNCTION
+________________________________________
+ 
